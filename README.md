@@ -4,7 +4,7 @@ A private chess archive and review workspace for Windows. Connect a public Chess
 
 ## Deployment
 
-Follow [Vercel and AWS EC2](DEPLOY-AWS.md) for a split deployment or [private VPS](DEPLOY.md) for SSH-only access. Keep credentials in the server environment.
+The current Vercel + Render deployment runs Stockfish in the browser. See Browser game reviews below. For other deployments, follow [Vercel and AWS EC2](DEPLOY-AWS.md) for a split deployment or [private VPS](DEPLOY.md) for SSH-only access. Keep credentials in the server environment.
 
 ## Start on this laptop
 
@@ -72,11 +72,19 @@ New-NetFirewallRule -DisplayName "mess.com private" -Direction Inbound -Protocol
 Open **Analysis Board → Engine**. The selected engine is remembered in this browser.
 
 - **Browser · Lite** is the default. The first search loads Stockfish 19 Lite from the app into a single Web Worker. The WebAssembly binary is about 1.85 MB. The engine uses one thread and 16 MB of hash memory. Lines stream as the search runs. The search stops at the configured depth or time limit, capped at 750 ms per position. The worker closes after a minute of inactivity. Browser speed and the compact network can change evaluations and quick tags.
-- **Server · Full** uses the configured Docker engine. Use it for deeper live searches. Full game reviews, batch work and Accuracy Lab scoring always run on the server, regardless of the board setting.
+- **Server · Full** uses the configured Docker engine. Use it for deeper live searches. When a server engine is enabled it handles full reviews and batch work, regardless of the live board setting.
 
 Lite computes position lines and quick tags on this device. The app still uses the backend for profiles, settings, archives and explicit saves. If Lite fails to load, choose **Retry analysis** or switch to **Server · Full**. A browser failure never sends a position to the server automatically.
 
 The unmodified single-thread Lite files come from [Stockfish.js v19.0.2](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2). See the [corresponding source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) and [GPLv3 license](client/public/stockfish-19.0.2/COPYING.txt). Serve the files together from the same origin with the WebAssembly MIME type `application/wasm`. The bundled Express app already does this.
+
+### Browser game reviews
+
+With `VITE_BROWSER_ONLY=true` on the client and `BROWSER_ONLY=true` on the backend, open a game under **My Games** and click **Analyze game**. The review follows the archived main line. Leave the board open until it finishes. **Stop** cancels calculation. **Retry save** resubmits a finished review without running the engine again. Reanalyzing replaces the saved review when the new one is saved. Batch jobs require the server engine.
+
+The first fresh Stockfish 19 Lite worker evaluates the game with the same Accuracy Lab settings and restricted searches described below. The second uses one thread, 16 MB hash, the board's target depth, at most 1.5 seconds per position, and the same comparison rules as the server. The authenticated API validates move order and legal continuations against the saved PGN, then applies the existing accuracy and grading code and stores the result. Identical formulas can give different scores and labels when Lite and full Stockfish evaluate a position differently.
+
+To exercise the browser review in the offline integration test, set both environment variables above before building the client and running `node server/tests/localReview.js`. This test requires a local MongoDB instance and Chrome.
 
 ### Server configuration
 
@@ -166,4 +174,3 @@ Run `npm.cmd run build` followed by `node server/tests/localReview.js` to check 
 Unit tests cover PGN/FEN handling, promotions, repetition, UCI parsing, perspective, scoring, archive validators, rate-limit backoff and priority cancellation. The smoke and browser tests use randomly named, disposable databases on localhost port 27017, regardless of the configured Atlas URI. They require the Docker engine image, an internet connection, the public Chess.com test profile and a configured session secret. The browser test uses installed Chrome in headless mode, exercises real desktop and phone-width workflows, and writes local screenshots to ignored `screens/`. The public archive may change. Test depths are deliberately low. No sample games are seeded into the workspace.
 
 If the site cannot connect, check the backend terminal, the Atlas allowlist, URI password encoding, Docker Desktop and the origins in `server/.env`. Restart Node after changing server variables. For a port conflict close the previous instance or update the port, origins and client endpoints together.
-

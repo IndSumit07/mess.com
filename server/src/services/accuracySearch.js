@@ -2,14 +2,8 @@ import { Stockfish } from "../engine/stockfish.manager.js";
 import { fail } from "../config/index.js";
 import { uci } from "../utils/chess.js";
 
-export const accuracyProfile = Object.freeze({
-  nodes: 4000,
-  threads: 1,
-  hash: 256,
-  multiPV: 1,
-  showWdl: true,
-  timeoutMs: 120000,
-});
+import { accuracyProfile } from "../../../shared/review.mjs";
+export { accuracyProfile };
 const evaluation = ({ cp, mate, depth, nodes }) => ({ cp, mate, depth, nodes });
 
 // Match the lab's ordering and hash state without allowing live searches or

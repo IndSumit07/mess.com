@@ -1,3 +1,4 @@
+import { useBrowserReview } from "../hooks/useBrowserReview";
 import { browserOnly } from "../services/api";
 import { MoveTag } from "../components/analysis/MoveTag";
 import { useLineTags } from "../hooks/useLineTags";
@@ -166,6 +167,7 @@ function Workspace({ game, initial, profileId }) {
       });
     }
   }, [id, profileId, base, line, ply, flip, prefs.orientation, live]);
+  const lite = useBrowserReview(id);
   const settings = useData("/engine/settings"),
     status = useData("/engine/status"),
     saved = useData("/positions", { page, limit: 8 }, { enabled: !id });
@@ -376,6 +378,15 @@ function Workspace({ game, initial, profileId }) {
     }, "Position saved");
   }
   function run() {
+    if (browserOnly) {
+      enable(false);
+      playback(false);
+      return lite.run(initial, liveSettings, () => {
+        setLine(initial.moves);
+        jump((p) => Math.min(p, initial.moves.length));
+        tabTo("Review");
+      });
+    }
     act(async () => {
       enable(false);
       await api.post("/analysis/game/" + id, {
@@ -553,7 +564,11 @@ function Workspace({ game, initial, profileId }) {
           ))}
         </div>
       )}
-      <button className={live ? "active" : ""} onClick={() => enable(!live)}>
+      <button
+        disabled={!!lite.stage}
+        className={live ? "active" : ""}
+        onClick={() => enable(!live)}
+      >
         {live ? (
           <>
             <Square />
@@ -720,12 +735,24 @@ function Workspace({ game, initial, profileId }) {
       <section className="panel stack rightTools">
         {id && (
           <>
-            {browserOnly ? (
-              <small>
-                Stockfish 19 Lite ·{" "}
-                {analysis ? "Saved review" : "Quick tags on this device"}
-              </small>
-            ) : job?.active ? (
+            {browserOnly && lite.stage ? (
+              <>
+                <div role="status" className="row between">
+                  <b>
+                    {lite.stage}{" "}
+                    {lite.total ? lite.done + " / " + lite.total : ""}
+                  </b>
+                  {lite.percent < 100 && (
+                    <button onClick={lite.stop}>Stop</button>
+                  )}
+                </div>
+                <progress value={lite.percent} max="100" />
+                <small>
+                  Stockfish 19 Lite · Keep this board open until the review is
+                  saved.
+                </small>
+              </>
+            ) : !browserOnly && job?.active ? (
               <>
                 <div className="row between">
                   <b>
@@ -745,12 +772,33 @@ function Workspace({ game, initial, profileId }) {
                 <progress value={job.progress} max="100" />
               </>
             ) : (
-              <button className="primary" onClick={run}>
-                <Play />
-                {analysis ? "Reanalyze game" : "Analyze game"}
-              </button>
+              <>
+                <button
+                  className="primary"
+                  onClick={run}
+                  disabled={browserOnly && !review.data}
+                >
+                  <Play />
+                  {lite.retrySave
+                    ? "Retry save"
+                    : analysis
+                      ? "Reanalyze game"
+                      : "Analyze game"}
+                </button>
+                {browserOnly && (
+                  <small>
+                    Stockfish 19 Lite ·{" "}
+                    {analysis
+                      ? "Reanalysis replaces the saved review."
+                      : "Full game review on this device."}
+                  </small>
+                )}
+                {lite.error && <small className="bad">{lite.error}</small>}
+              </>
             )}
-            {job?.error && <small className="bad">{job.error}</small>}
+            {!browserOnly && job?.error && (
+              <small className="bad">{job.error}</small>
+            )}
             {review.error && <State query={review} />}
           </>
         )}
@@ -769,7 +817,8 @@ function Workspace({ game, initial, profileId }) {
             </button>
           ))}
         </div>
-        {tags.from < line.length &&
+        {!lite.stage &&
+          tags.from < line.length &&
           liveSettings &&
           (tags.pending ? (
             <small role="status">

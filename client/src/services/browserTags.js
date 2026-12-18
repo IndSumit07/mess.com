@@ -5,7 +5,7 @@ import { gradeMove, scaleFor } from "../../../shared/grading.mjs";
 import { buildRow, collectTags } from "../../../shared/quickTags.mjs";
 import { browserSearch } from "./browserEngine";
 
-const isBook = createBook(openings);
+export const isBook = createBook(openings);
 const grade = (input) => gradeMove({ ...input, isBook });
 function moveRow(input) {
   if (!input.before.pv[0]) throw Error("No legal continuation for this move.");

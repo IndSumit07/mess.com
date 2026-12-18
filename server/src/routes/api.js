@@ -1,3 +1,4 @@
+import { storeBrowserReview } from "../services/browserReview.js";
 import { tagLine, currentTags } from "../services/moveTags.service.js";
 import {
   algorithmVersion,
@@ -406,6 +407,7 @@ post("/analysis/position", async ({ body, room, res, userId }) => {
     if (searches.get(room) === ctrl) searches.delete(room);
   }
 });
+if (browserOnly) route("put", "/analysis/game/:id/browser", storeBrowserReview);
 post("/analysis/game/:id", ({ userId, id, body, room }) =>
   enqueue(userId, id, body.settings, room, body.force === true),
 );

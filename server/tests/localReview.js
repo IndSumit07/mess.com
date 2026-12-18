@@ -8,7 +8,7 @@ import { createApp } from "../src/app.js";
 import { Game, Analysis } from "../src/models/index.js";
 import { engine } from "../src/engine/stockfish.manager.js";
 import { shutdown } from "../src/services/analysis.service.js";
-import { env, origins } from "../src/config/index.js";
+import { env, origins, browserOnly } from "../src/config/index.js";
 import { statCache } from "../src/services/statistics.service.js";
 import { accuracyVersion } from "../src/services/accuracy.js";
 const db = "scope_offline_" + randomUUID().replaceAll("-", "");
@@ -54,7 +54,7 @@ globalThis.fetch = async (url) => {
 };
 let browser;
 try {
-  await engine.ready();
+  if (!browserOnly) await engine.ready();
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
@@ -86,9 +86,18 @@ try {
   await page.goto(base + "/board/" + id);
   await page.locator(".leftTools input[type=number]").fill("12");
   await page.getByRole("button", { name: "Analyze game", exact: true }).click();
-  await page.getByText("Avg. CPL", { exact: true }).waitFor({ timeout: 30000 });
+  await page
+    .getByText("Avg. CPL", { exact: true })
+    .waitFor({ timeout: 45000 })
+    .catch(async (e) => {
+      console.log(errors, await page.locator(".rightTools").innerText());
+      throw e;
+    });
   const { analysis: a } = await get("analysis/game/" + id);
-  assert.equal(a.engineVersion, "Stockfish 19");
+  assert.equal(
+    a.engineVersion,
+    browserOnly ? "Stockfish 19 Lite" : "Stockfish 19",
+  );
   assert.equal(a.accuracyVersion, accuracyVersion);
   assert.deepEqual(a.accuracySearch, {
     nodes: 4000,
@@ -121,6 +130,97 @@ try {
         "%",
     ),
   );
+
+  if (browserOnly) {
+    const press = (name) =>
+      page.getByRole("button", { name, exact: true }).click({ timeout: 8000 });
+    const prior = (await get("analysis/game/" + id)).analysis;
+    await press("Reanalyze game");
+    await press("Stop");
+    await page.getByRole("button", { name: "Reanalyze game" }).waitFor();
+    assert.equal(
+      (await get("analysis/game/" + id)).analysis.analyzedAt,
+      prior.analyzedAt,
+    );
+    const pgn =
+      "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 11. c4 c6 12. cxb5 axb5 13. Nc3 Bb7 14. Bg5 b4 15. Nb1 1-0";
+    const longer = await Game.create({
+      ...game,
+      _id: undefined,
+      externalGameId: "longer",
+      pgn,
+      analysisStatus: "pending",
+    });
+    const key = String(longer._id);
+    await page.goto(base + "/board/" + key);
+    await page.locator(".leftTools input[type=number]").fill("12");
+    let payload;
+    await page.route(
+      "**/analysis/game/" + key + "/browser",
+      async (route) => {
+        payload = route.request().postDataJSON();
+        await route.fulfill({
+          status: 503,
+          json: { error: "Test failed save" },
+        });
+      },
+      { times: 1 },
+    );
+    await press("Analyze game");
+    await page
+      .getByRole("button", { name: "Retry save" })
+      .waitFor({ timeout: 60000 })
+      .catch(async (e) => {
+        console.log(errors, await page.locator(".rightTools").innerText());
+        throw e;
+      });
+    assert.ok(!(await get("analysis/game/" + key)).analysis);
+    await press("Retry save");
+    await page
+      .getByText("Avg. CPL", { exact: true })
+      .waitFor({ timeout: 10000 });
+    const saved = (await get("analysis/game/" + key)).analysis;
+    assert.equal(saved.moveEvaluations.length, 29);
+    assert.ok(
+      saved.moveEvaluations.every(
+        (row) => row.classification && Number.isFinite(row.accuracy),
+      ),
+    );
+    const { scoreSide } = await import("../src/services/accuracy.js");
+    for (const side of ["white", "black"])
+      assert.equal(
+        saved[side + "Accuracy"],
+        scoreSide(saved.moveEvaluations.filter((row) => row.color === side[0]))
+          .game,
+      );
+    const url = base + "/api/analysis/game/" + key + "/browser";
+    assert.equal(
+      (
+        await page.request.put(url, {
+          data: { ...payload, whiteAccuracy: 100 },
+        })
+      ).status(),
+      400,
+    );
+    payload.moves[0] = "d2d4";
+    assert.equal(
+      (await page.request.put(url, { data: payload })).status(),
+      400,
+    );
+    assert.equal(
+      (await get("analysis/game/" + key)).analysis.analyzedAt,
+      saved.analyzedAt,
+    );
+    await page.reload();
+    await press("Review");
+    await page.getByText("Avg. CPL", { exact: true }).waitFor();
+    await Game.deleteOne({ _id: longer._id });
+    await Analysis.deleteOne({ gameId: longer._id });
+    statCache.clear();
+    console.log(
+      "Cancelled replacement, 29 plies, retry, both accuracy scores, validation and reload passed",
+    );
+  }
   const verify = async () => {
     const row = await get("games/" + id);
     assert.equal(row.summary.accuracy, a.whiteAccuracy);
@@ -237,104 +337,108 @@ try {
     "Brilliant detection, replay, counts and bookmark isolation passed",
   );
 
-  const requests = [];
-  page.on("request", (req) => {
-    if (/\/api\/analysis\/(position|tags)/.test(req.url()))
-      requests.push(req.url());
-  });
-  const button = (name) => page.getByRole("button", { name, exact: true });
-  const square = (name) =>
-    page.locator('.boardRow [data-square="' + name + '"]');
-  const pvs = page.locator(".pv button");
-  const hint = page.locator(".rightTools .bad");
-  const waitForLines = async () => {
-    await pvs.first().or(hint.first()).first().waitFor({ timeout: 12000 });
-    assert.deepEqual(await hint.allTextContents(), []);
-  };
-  const start = Date.now();
-  await page.goto(base + "/board");
-  await page
-    .getByRole("heading", { name: "Stockfish 19 Lite" })
-    .waitFor({ timeout: 7000 });
-  await waitForLines();
-  console.log(
-    "First browser line including navigation",
-    Date.now() - start,
-    "ms",
-  );
-  await square("e2").click();
-  await square("e4").click();
-  await page
-    .locator('.boardRow [data-square-tag="e4"] [data-tag="Book"]')
-    .waitFor({ timeout: 10000 });
-  await waitForLines();
-  await page.locator(".pv").nth(2).waitFor({ timeout: 6000 });
-  if (process.env.BOARD_PREVIEW)
-    await page.screenshot({ path: process.env.BOARD_PREVIEW });
-  await button("Stop live analysis").click();
-  await square("e7").click();
-  await square("e5").click();
-  await button("Tag moves").click();
-  await page
-    .locator('.boardRow [data-square-tag="e5"] [data-tag="Book"]')
-    .waitFor({ timeout: 10000 });
-  await button("Analyze position").click();
-  await waitForLines();
-  await button("Previous move").click();
-  await button("Next move").click();
-  await waitForLines();
-  await page
-    .locator('.boardRow [data-square="e5"] [data-piece="bP"]')
-    .waitFor();
-  await page.locator(".leftTools input[type=number]").fill("7");
-  await page.getByText("Depth 7", { exact: true }).waitFor({ timeout: 8000 });
-  assert.deepEqual(requests, []);
-  await button("Server · Full").click();
-  await waitForLines();
-  assert.ok(requests.some((url) => url.endsWith("/position")));
-  await page.reload();
-  assert.equal(
-    await button("Server · Full").getAttribute("aria-pressed"),
-    "true",
-  );
-  await button("Browser · Lite").click();
-  await waitForLines();
-  await page
-    .locator('.boardRow [data-square="e5"] [data-piece="bP"]')
-    .waitFor();
-  console.log(
-    "Browser Stockfish, MultiPV, local tags, cancellation and server switching passed",
-  );
+  if (!browserOnly) {
+    const requests = [];
+    page.on("request", (req) => {
+      if (/\/api\/analysis\/(position|tags)/.test(req.url()))
+        requests.push(req.url());
+    });
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const square = (name) =>
+      page.locator('.boardRow [data-square="' + name + '"]');
+    const pvs = page.locator(".pv button");
+    const hint = page.locator(".rightTools .bad");
+    const waitForLines = async () => {
+      await pvs.first().or(hint.first()).first().waitFor({ timeout: 12000 });
+      assert.deepEqual(await hint.allTextContents(), []);
+    };
+    const start = Date.now();
+    await page.goto(base + "/board");
+    await page
+      .getByRole("heading", { name: "Stockfish 19 Lite" })
+      .waitFor({ timeout: 7000 });
+    await waitForLines();
+    console.log(
+      "First browser line including navigation",
+      Date.now() - start,
+      "ms",
+    );
+    await square("e2").click();
+    await square("e4").click();
+    await page
+      .locator('.boardRow [data-square-tag="e4"] [data-tag="Book"]')
+      .waitFor({ timeout: 10000 });
+    await waitForLines();
+    await page.locator(".pv").nth(2).waitFor({ timeout: 6000 });
+    if (process.env.BOARD_PREVIEW)
+      await page.screenshot({ path: process.env.BOARD_PREVIEW });
+    await button("Stop live analysis").click();
+    await square("e7").click();
+    await square("e5").click();
+    await button("Tag moves").click();
+    await page
+      .locator('.boardRow [data-square-tag="e5"] [data-tag="Book"]')
+      .waitFor({ timeout: 10000 });
+    await button("Analyze position").click();
+    await waitForLines();
+    await button("Previous move").click();
+    await button("Next move").click();
+    await waitForLines();
+    await page
+      .locator('.boardRow [data-square="e5"] [data-piece="bP"]')
+      .waitFor();
+    await page.locator(".leftTools input[type=number]").fill("7");
+    await page.getByText("Depth 7", { exact: true }).waitFor({ timeout: 8000 });
+    assert.deepEqual(requests, []);
+    await button("Server · Full").click();
+    await waitForLines();
+    assert.ok(requests.some((url) => url.endsWith("/position")));
+    await page.reload();
+    assert.equal(
+      await button("Server · Full").getAttribute("aria-pressed"),
+      "true",
+    );
+    await button("Browser · Lite").click();
+    await waitForLines();
+    await page
+      .locator('.boardRow [data-square="e5"] [data-piece="bP"]')
+      .waitFor();
+    console.log(
+      "Browser Stockfish, MultiPV, local tags, cancellation and server switching passed",
+    );
 
-  const loadMoves = async (text) => {
-    await button("Import FEN or PGN").click();
-    await page.locator('textarea[name="source"]').fill(text);
-    await button("Import").click();
-  };
-  await loadMoves("1. f3 e5 2. g4 Qh4# 0-1");
-  await page.getByText("Checkmate", { exact: true }).waitFor({ timeout: 6000 });
-  await page
-    .locator('.boardRow [data-square-tag="h4"] [data-tag="Best"]')
-    .waitFor({ timeout: 8000 });
-  assert.equal(await pvs.count(), 0);
-  await loadMoves("1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 *");
-  await page.getByText("Draw", { exact: true }).waitFor({ timeout: 6000 });
-  await button("Previous move").click();
-  await waitForLines();
-  await button("New board").click();
-  await waitForLines();
-  const beforeFailure = requests.length;
-  const scriptGlob = "**/stockfish-19-lite-single.js";
-  await page.route(scriptGlob, (route) => route.abort());
-  await page.reload();
-  await button("Retry analysis").waitFor({ timeout: 8000 });
-  await page.unroute(scriptGlob);
-  await button("Retry analysis").click();
-  await waitForLines();
-  assert.equal(requests.length, beforeFailure);
-  console.log(
-    "Browser checkmate, repetition, load failure and local retry passed",
-  );
+    const loadMoves = async (text) => {
+      await button("Import FEN or PGN").click();
+      await page.locator('textarea[name="source"]').fill(text);
+      await button("Import").click();
+    };
+    await loadMoves("1. f3 e5 2. g4 Qh4# 0-1");
+    await page
+      .getByText("Checkmate", { exact: true })
+      .waitFor({ timeout: 6000 });
+    await page
+      .locator('.boardRow [data-square-tag="h4"] [data-tag="Best"]')
+      .waitFor({ timeout: 8000 });
+    assert.equal(await pvs.count(), 0);
+    await loadMoves("1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 *");
+    await page.getByText("Draw", { exact: true }).waitFor({ timeout: 6000 });
+    await button("Previous move").click();
+    await waitForLines();
+    await button("New board").click();
+    await waitForLines();
+    const beforeFailure = requests.length;
+    const scriptGlob = "**/stockfish-19-lite-single.js";
+    await page.route(scriptGlob, (route) => route.abort());
+    await page.reload();
+    await button("Retry analysis").waitFor({ timeout: 8000 });
+    await page.unroute(scriptGlob);
+    await button("Retry analysis").click();
+    await waitForLines();
+    assert.equal(requests.length, beforeFailure);
+    console.log(
+      "Browser checkmate, repetition, load failure and local retry passed",
+    );
+  }
   assert.equal(calls.length, callCount);
   assert.deepEqual(errors, []);
   console.log(

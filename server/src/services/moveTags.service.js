@@ -17,8 +17,7 @@ const score = (line) => ({ cp: line.cp, mate: line.mate, depth: line.depth });
 export const ratingFor = (game, move) =>
   game?.[move.color === "w" ? "whitePlayer" : "blackPlayer"]?.rating;
 
-// Keep the main full-game search at MultiPV 1. Use a bounded two-line check
-// only where a comparison could affect a special classification.
+import { compareMove } from "../../../shared/review.mjs";
 export async function comparison({
   move,
   before,
@@ -27,35 +26,20 @@ export async function comparison({
   settings,
   signal,
 }) {
-  if (
-    before.depth < 10 ||
-    before.pv[0] !== move.lan ||
-    isBook(move) ||
-    move.san.endsWith("#")
-  )
-    return;
-  const [first, second] = await engine.search({
-    fen,
-    moves,
-    signal,
-    settings: {
-      ...settings,
-      depth: Math.min(12, before.depth),
-      multiPV: 2,
-      timeMs: Math.min(settings.timeMs, 350),
-    },
+  const second = await compareMove({
+    move,
+    before,
+    settings,
+    isBook,
+    search: (options) =>
+      engine.search({ fen, moves, signal, settings: options }),
   });
-  if (
-    first.pv[0] === move.lan &&
-    second?.pv[0] !== move.lan &&
-    second?.depth >= 8
-  )
-    return { ...score(second), san: second.san[0] };
+  if (second) return { ...score(second), san: second.san[0] };
 }
-export function moveRow(input) {
+export function moveRow(input, version = engine.version) {
   if (!input.before.pv[0])
     fail("No legal continuation at move " + (input.index + 1));
-  return buildRow(input, gradeMove, scaleFor(engine.version));
+  return buildRow(input, gradeMove, scaleFor(version));
 }
 
 // Standalone boards and variations reuse short searches across consecutive moves.

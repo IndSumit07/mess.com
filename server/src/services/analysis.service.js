@@ -19,9 +19,9 @@ import { statCache } from "./statistics.service.js";
 import { send } from "../sockets/index.js";
 import { fail } from "../config/index.js";
 import { comparison, moveRow, ratingFor } from "./moveTags.service.js";
-const cacheKey = (s) =>
+const cacheKey = (s, version = engine.version) =>
   JSON.stringify([
-    engine.version,
+    version,
     algorithmVersion,
     accuracyVersion,
     accuracyProfile,
@@ -173,21 +173,33 @@ async function run(job, signal) {
   }
   signal.throwIfAborted();
   current.finishing = true;
-  const summary = summarize(job.partial);
+  await saveReview({
+    game,
+    filter,
+    settings,
+    rows: job.partial,
+    version: engine.version,
+  });
+  job.status = "completed";
+}
+
+export async function saveReview({ game, filter, settings, rows, version }) {
+  const { gameId } = filter;
+  const summary = summarize(rows);
   const analysis = await Analysis.findOneAndUpdate(
     filter,
     {
       $set: {
         ...summary,
-        moveEvaluations: job.partial,
+        moveEvaluations: rows,
         engineName: "Stockfish",
-        engineVersion: engine.version,
+        engineVersion: version,
         algorithmVersion,
         accuracyVersion,
         accuracySearch: accuracyProfile,
         depth: settings.depth,
         settings,
-        cacheKey: cacheKey(settings),
+        cacheKey: cacheKey(settings, version),
         status: "completed",
         analyzedAt: new Date(),
       },
@@ -214,7 +226,7 @@ async function run(job, signal) {
   );
   const marks = await BrilliantMove.find(filter).lean();
   for (const mark of marks) {
-    const m = job.partial[mark.plyIndex - 1];
+    const m = rows[mark.plyIndex - 1];
     if (m)
       await BrilliantMove.updateOne(
         { _id: mark._id },
@@ -228,7 +240,7 @@ async function run(job, signal) {
       );
   }
   statCache.clear();
-  job.status = "completed";
+  return analysis;
 }
 async function finish(job) {
   if (job.status !== "completed") {

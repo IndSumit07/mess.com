@@ -77,7 +77,9 @@ export function createApp() {
   );
   app.use(cors(corsOptions));
   if (renderHost)
-    app.get("/healthz", (req, res) => res.json({ ok: true, browserOnly }));
+    app.get("/healthz", (req, res) =>
+      res.json({ ok: true, browserOnly, browserReviews: browserOnly }),
+    );
   app.use(
     "/api",
     (req, res, next) => {

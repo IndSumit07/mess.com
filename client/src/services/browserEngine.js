@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { parseInfo, sanLine, terminal } from "../../../shared/position.mjs";
 
-const script = "/stockfish-19.0.2/stockfish-19-lite-single.js";
+export const stockfishScript = "/stockfish-19.0.2/stockfish-19-lite-single.js";
 const cache = new Map();
 const queue = [];
 let worker, ready, active, watchdog, idle;
@@ -14,14 +14,14 @@ function terminate() {
 }
 function fail() {
   terminate();
-  const error = Error("Stockfish Lite couldn’t run. Retry or select Server.");
+  const error = Error("Stockfish Lite couldn’t run. Please retry.");
   active?.reject(error);
   active = null;
   for (const request of queue.splice(0)) request.reject(error);
 }
 function boot() {
   try {
-    const instance = new Worker(script, { name: "Stockfish 19 Lite" });
+    const instance = new Worker(stockfishScript, { name: "Stockfish 19 Lite" });
     worker = instance;
     watchdog = setTimeout(fail, 20000);
     worker.onerror = (event) => {
