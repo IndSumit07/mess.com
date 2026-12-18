@@ -108,6 +108,7 @@ export function browserSearch({
     (moves.length ? " moves " + moves.join(" ") : "");
   let lines = [],
     iteration = [];
+  const candidates = new Map();
   const format = () =>
     lines
       .filter(Boolean)
@@ -126,9 +127,14 @@ export function browserSearch({
         if (signal.aborted) return;
         const line = parseInfo(text, turn);
         if (!line) return;
+        candidates.set(line.pv[0], line);
         if (line.multiPV === 1) iteration = [];
         iteration[line.multiPV - 1] = line;
-        if (line.multiPV === expected) lines = iteration;
+        if (
+          line.multiPV === expected &&
+          iteration.filter(Boolean).length === expected
+        )
+          lines = [...iteration];
         if (
           onInfo &&
           line.multiPV === expected &&
@@ -140,8 +146,25 @@ export function browserSearch({
       },
       finish(best) {
         if (signal.aborted) return;
-        if (lines[0]?.pv[0] !== best && iteration[0]?.pv[0] === best)
-          lines = iteration;
+        // A timed search can stop after reporting only the new first choice.
+        // Keep distinct alternatives from the most recent complete iteration.
+        const first = candidates.get(best);
+        if (first) {
+          const ordered = new Map();
+          for (const line of [
+            first,
+            ...lines,
+            ...iteration,
+            ...candidates.values(),
+          ]) {
+            if (line && !ordered.has(line.pv[0])) ordered.set(line.pv[0], line);
+            if (ordered.size === expected) break;
+          }
+          lines = Array.from(ordered.values(), (line, i) => ({
+            ...line,
+            multiPV: i + 1,
+          }));
+        }
         const result = format().filter((line) => line.san.length);
         if (!result.length || result[0].pv[0] !== best) {
           reject(Error("Incomplete Stockfish Lite result. Retry analysis."));
