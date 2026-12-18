@@ -7,7 +7,11 @@ dotenv.config({
 export const env = process.env;
 export const port = Number(env.PORT || 5000);
 // Split deployment uses an HTTPS proxy on the same host as Express.
-export const apiOrigin = env.PUBLIC_API_ORIGIN?.trim();
+export const renderHost = env.RENDER === "true" && env.RENDER_EXTERNAL_HOSTNAME;
+export const browserOnly = Boolean(renderHost) || env.BROWSER_ONLY === "true";
+export const apiOrigin = renderHost
+  ? "https://" + renderHost
+  : env.PUBLIC_API_ORIGIN?.trim();
 export const origins = apiOrigin
   ? [env.CLIENT_ORIGIN]
   : (env.CLIENT_ORIGIN || "http://localhost:5173,http://127.0.0.1:5173")
@@ -26,7 +30,7 @@ if (apiOrigin) {
       );
   }
   if (
-    (env.HOST || "127.0.0.1") !== "127.0.0.1" ||
+    (!renderHost && (env.HOST || "127.0.0.1") !== "127.0.0.1") ||
     env.SECURE_COOKIE !== "true" ||
     !(env.LAN_ACCESS_KEY?.length >= 32) ||
     env.LAN_ACCESS_KEY === env.SESSION_SECRET

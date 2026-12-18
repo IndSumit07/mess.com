@@ -7,8 +7,10 @@ const endpoint =
   (import.meta.env.DEV
     ? location.protocol + "//" + location.hostname + ":5000"
     : location.origin);
+export const browserOnly = import.meta.env.VITE_BROWSER_ONLY === "true";
 export const socket = io(endpoint, {
   autoConnect: false,
+  ...(browserOnly ? { transports: ["polling"], upgrade: false } : {}),
   withCredentials: true,
 });
 export const api = axios.create({

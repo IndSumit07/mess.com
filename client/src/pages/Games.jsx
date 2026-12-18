@@ -1,3 +1,4 @@
+import { browserOnly } from "../services/api";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -71,7 +72,7 @@ export function GameList({
         return (
           <article key={g._id}>
             <div className="row gameRow">
-              {!compact && (
+              {!compact && !browserOnly && (
                 <input
                   aria-label={"Select game against " + g.opponent}
                   type="checkbox"
@@ -162,7 +163,7 @@ export function GameList({
                 <button title="Download PGN" onClick={() => gamePGN(g, true)}>
                   <Download />
                 </button>
-                {g.summary && (
+                {!browserOnly && g.summary && (
                   <button
                     disabled={g.summary.depth >= 26}
                     onClick={() =>
@@ -314,19 +315,21 @@ export default function Games() {
         <>
           <div className="row between">
             <small>{games.data.total} games</small>
-            <button
-              onClick={() =>
-                select(
-                  selected.length
-                    ? []
-                    : games.data.items
-                        .filter((g) => g.analysisStatus !== "unsupported")
-                        .map((g) => g._id),
-                )
-              }
-            >
-              {selected.length ? "Clear selection" : "Select page"}
-            </button>
+            {!browserOnly && (
+              <button
+                onClick={() =>
+                  select(
+                    selected.length
+                      ? []
+                      : games.data.items
+                          .filter((g) => g.analysisStatus !== "unsupported")
+                          .map((g) => g._id),
+                  )
+                }
+              >
+                {selected.length ? "Clear selection" : "Select page"}
+              </button>
+            )}
             {!!selected.length && (
               <button className="primary" onClick={queue}>
                 <Play />

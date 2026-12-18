@@ -23,6 +23,7 @@ export function Logo() {
 export function EngineConnection({ state }) {
   const labels = {
     ready: "Connected",
+    browser: "On device",
     connecting: "Connecting",
     offline: "Offline",
     unavailable: "Unavailable",

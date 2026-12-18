@@ -1,3 +1,4 @@
+import { browserOnly } from "../services/api";
 import { MoveTag } from "../components/analysis/MoveTag";
 import { useLineTags } from "../hooks/useLineTags";
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
@@ -149,7 +150,7 @@ function Workspace({ game, initial, profileId }) {
     [size, resize] = useState(640),
     [modal, open] = useState(""),
     [tab, tabTo] = useState(id ? "Moves" : "Engine"),
-    [live, enable] = useState(draft?.live ?? !id),
+    [live, enable] = useState(draft?.live ?? (!id || browserOnly)),
     [custom, setCustom] = useState({}),
     [page, goPage] = useState(1),
     [full, expand] = useState(false);
@@ -192,8 +193,13 @@ function Workspace({ game, initial, profileId }) {
     orientation = flip ? "black" : "white";
   const branch = line.findIndex((m, i) => m !== base.moves[i]),
     original = branch < 0 || ply <= branch;
-  const tagStart = id ? (branch < 0 ? line.length : branch) : 0;
-  const local = prefs.liveEngine === "browser";
+  const tagStart =
+    id && !(browserOnly && !analysis && review.data)
+      ? branch < 0
+        ? line.length
+        : branch
+      : 0;
+  const local = browserOnly || prefs.liveEngine === "browser";
   const liveSettings = (local || settings.data) && {
     ...settings.data,
     ...custom,
@@ -527,24 +533,26 @@ function Workspace({ game, initial, profileId }) {
           )}
         </small>
       </div>
-      <div
-        className="enginePicker"
-        role="group"
-        aria-label="Live analysis engine"
-      >
-        {[
-          ["browser", "Browser · Lite"],
-          ["server", "Server · Full"],
-        ].map(([value, label]) => (
-          <button
-            key={value}
-            aria-pressed={prefs.liveEngine === value}
-            onClick={() => prefs.change({ liveEngine: value })}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {!browserOnly && (
+        <div
+          className="enginePicker"
+          role="group"
+          aria-label="Live analysis engine"
+        >
+          {[
+            ["browser", "Browser · Lite"],
+            ["server", "Server · Full"],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              aria-pressed={prefs.liveEngine === value}
+              onClick={() => prefs.change({ liveEngine: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <button className={live ? "active" : ""} onClick={() => enable(!live)}>
         {live ? (
           <>
@@ -595,8 +603,8 @@ function Workspace({ game, initial, profileId }) {
       )}
       {local && (
         <small>
-          Fast local analysis · up to 0.75 s per position. Full game reviews use
-          the server.
+          Fast local analysis · up to 0.75 s per position.{" "}
+          {!browserOnly && "Full game reviews use the server."}
         </small>
       )}
       {!live && next && (
@@ -697,7 +705,11 @@ function Workspace({ game, initial, profileId }) {
         )}
         {!!id && (
           <Graph
-            rows={rows}
+            rows={
+              browserOnly && !analysis
+                ? line.map((_, i) => tags.rowAt(i)).filter(Boolean)
+                : rows
+            }
             marks={marked}
             ply={ply}
             critical={analysis?.criticalMoments[0]}
@@ -708,7 +720,12 @@ function Workspace({ game, initial, profileId }) {
       <section className="panel stack rightTools">
         {id && (
           <>
-            {job?.active ? (
+            {browserOnly ? (
+              <small>
+                Stockfish 19 Lite ·{" "}
+                {analysis ? "Saved review" : "Quick tags on this device"}
+              </small>
+            ) : job?.active ? (
               <>
                 <div className="row between">
                   <b>
@@ -738,7 +755,11 @@ function Workspace({ game, initial, profileId }) {
           </>
         )}
         <div className="tabs">
-          {["Moves", "Engine", ...(id ? ["Review"] : [])].map((t) => (
+          {[
+            "Moves",
+            "Engine",
+            ...(id && (!browserOnly || analysis) ? ["Review"] : []),
+          ].map((t) => (
             <button
               key={t}
               className={tab === t ? "active" : ""}

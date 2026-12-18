@@ -6,7 +6,7 @@ import {
 import { Router } from "express";
 import { z } from "zod";
 import { rateLimit } from "express-rate-limit";
-import { env, fail, requiresKey } from "../config/index.js";
+import { env, fail, requiresKey, browserOnly } from "../config/index.js";
 import {
   User,
   Game,
@@ -318,6 +318,17 @@ patch("/games/:id/bookmark", ({ filter, body }) =>
     ),
   ),
 );
+api.use((req, res, next) => {
+  if (
+    browserOnly &&
+    req.method === "POST" &&
+    (req.path.startsWith("/analysis/") || req.path === "/engine/restart")
+  )
+    return res
+      .status(503)
+      .json({ error: "This installation uses browser Stockfish only." });
+  next();
+});
 get("/engine/status", () => engine.status());
 get("/engine/settings", async ({ userId }) =>
   configure((await User.findById(userId)).preferences?.engine),

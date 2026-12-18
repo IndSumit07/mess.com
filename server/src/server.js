@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { env, port } from "./config/index.js";
+import { env, port, browserOnly, renderHost } from "./config/index.js";
 import { createApp } from "./app.js";
 import { engine } from "./engine/stockfish.manager.js";
 import { recover, shutdown } from "./services/analysis.service.js";
@@ -20,11 +20,11 @@ try {
   process.exit(1);
 }
 const { server, io } = createApp();
-await recover();
-server.listen(port, env.HOST || "127.0.0.1", () =>
+if (!browserOnly) await recover();
+server.listen(port, renderHost ? "0.0.0.0" : env.HOST || "127.0.0.1", () =>
   console.log("mess.com listening on port " + port),
 );
-engine.ready().catch((e) => console.warn(e.message));
+if (!browserOnly) engine.ready().catch((e) => console.warn(e.message));
 async function close() {
   shutdown();
   io.close();

@@ -1,3 +1,4 @@
+import { browserOnly } from "../services/api";
 import { useState } from "react";
 import { Activity, RotateCcw, Download, Trash2 } from "lucide-react";
 import { useUI } from "../stores/ui";
@@ -145,33 +146,39 @@ export default function Settings({ user }) {
           />{" "}
           · {status.data?.image}
         </small>
-        {query.data ? (
-          <EngineForm settings={query.data} />
+        {browserOnly ? (
+          <small>Set depth and engine lines in the Analysis Board tools.</small>
         ) : (
-          <State query={query} />
+          <>
+            {query.data ? (
+              <EngineForm settings={query.data} />
+            ) : (
+              <State query={query} />
+            )}
+            <div className="row wrap">
+              <button
+                onClick={() =>
+                  act(async () => {
+                    await api.post("/engine/restart");
+                    refresh("/engine");
+                  }, "Engine restarted")
+                }
+              >
+                <RotateCcw />
+                Restart
+              </button>
+              <button
+                onClick={() => {
+                  status.refetch();
+                  open(true);
+                }}
+              >
+                <Activity />
+                Diagnostics
+              </button>
+            </div>
+          </>
         )}
-        <div className="row wrap">
-          <button
-            onClick={() =>
-              act(async () => {
-                await api.post("/engine/restart");
-                refresh("/engine");
-              }, "Engine restarted")
-            }
-          >
-            <RotateCcw />
-            Restart
-          </button>
-          <button
-            onClick={() => {
-              status.refetch();
-              open(true);
-            }}
-          >
-            <Activity />
-            Diagnostics
-          </button>
-        </div>
         {modal && (
           <Modal title="Engine diagnostics" close={() => open(false)}>
             {status.data ? (

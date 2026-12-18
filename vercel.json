@@ -4,5 +4,16 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "build": { "env": { "VITE_BROWSER_ONLY": "true" } },
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://mess-chess-api-07.onrender.com/api/:path*"
+    },
+    {
+      "source": "/socket.io/:path*",
+      "destination": "https://mess-chess-api-07.onrender.com/socket.io/:path*"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

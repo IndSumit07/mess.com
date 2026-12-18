@@ -10,7 +10,14 @@ import { Server } from "socket.io";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
-import { apiOrigin, env, origins, local } from "./config/index.js";
+import {
+  apiOrigin,
+  renderHost,
+  browserOnly,
+  env,
+  origins,
+  local,
+} from "./config/index.js";
 import { sockets } from "./sockets/index.js";
 import { engine } from "./engine/stockfish.manager.js";
 import router from "./routes/api.js";
@@ -18,7 +25,7 @@ import router from "./routes/api.js";
 export function createApp() {
   const app = express(),
     server = createServer(app);
-  if (apiOrigin) app.set("trust proxy", "loopback");
+  if (apiOrigin) app.set("trust proxy", renderHost ? 1 : "loopback");
   const allowed = (host) =>
     apiOrigin
       ? new URL(apiOrigin).host === host
@@ -26,7 +33,7 @@ export function createApp() {
   const trusted = (req) =>
     allowed(req.headers.host) &&
     (!apiOrigin ||
-      (local(req.socket.remoteAddress) &&
+      ((renderHost || local(req.socket.remoteAddress)) &&
         req.headers["x-forwarded-proto"] === "https")) &&
     (!req.headers.origin || origins.includes(req.headers.origin)) &&
     (local(req.socket.remoteAddress) || env.LAN_ACCESS_KEY?.length >= 20);
@@ -69,8 +76,14 @@ export function createApp() {
         }),
   );
   app.use(cors(corsOptions));
+  if (renderHost)
+    app.get("/healthz", (req, res) => res.json({ ok: true, browserOnly }));
   app.use(
     "/api",
+    (req, res, next) => {
+      res.set("Cache-Control", "private, no-store");
+      next();
+    },
     rateLimit({
       limit: 400,
       windowMs: 60000,

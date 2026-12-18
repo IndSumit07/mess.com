@@ -2,7 +2,7 @@ import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createInterface } from "node:readline";
 import { EventEmitter } from "node:events";
-import { env, fail } from "../config/index.js";
+import { env, fail, browserOnly } from "../config/index.js";
 import { replay, sanLine, terminal } from "../utils/chess.js";
 import { EngineQueue } from "./engine.queue.js";
 import { parseInfo } from "./uci.parser.js";
@@ -22,6 +22,13 @@ export class Stockfish extends EventEmitter {
   state = "offline";
   version = "";
   status() {
+    if (browserOnly)
+      return {
+        version: "Stockfish 19 Lite",
+        mode: "browser",
+        state: "browser",
+        image: "WebAssembly",
+      };
     return {
       state: this.state,
       version: this.version,
@@ -85,6 +92,7 @@ export class Stockfish extends EventEmitter {
     this.dispose("Shutting down");
   }
   async boot() {
+    if (browserOnly) fail("Server analysis is disabled", 503);
     if (this.closed) throw Error("Shutting down");
     if (this.proc) return;
     this.update("connecting");
