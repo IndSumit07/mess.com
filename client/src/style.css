@@ -614,6 +614,8 @@ aside button span {
 .banner progress {
   max-width: 140px;
 }
+.mobileBoardTools,
+.mobileBoardActions,
 .bottom,
 .mobile {
   display: none;
@@ -1324,15 +1326,92 @@ dialog label:not(.row) {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 4px;
-    font-size: 10px;
+    min-height: 48px;
     background: none;
     border: 0;
     padding: 7px 1px;
     color: var(--muted);
   }
+  .bottom a span {
+    display: none;
+  }
+  .bottom svg {
+    width: 23px;
+    height: 23px;
+  }
   .bottom .active {
     color: var(--accent);
+    background: var(--wash);
+  }
+  .controls .secondaryControl {
+    display: none;
+  }
+  .controls {
+    gap: 10px;
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+  .controls .moveStep {
+    min-height: 60px;
+    border-radius: 12px;
+    background: var(--elev);
+    border: 1px solid var(--border);
+    touch-action: manipulation;
+    user-select: none;
+  }
+  .controls .moveStep svg {
+    width: 34px;
+    height: 34px;
+    stroke-width: 2.6;
+  }
+  .controls .moveStep:active:not(:disabled) {
+    background: var(--green);
+    color: #101809;
+  }
+  .playerBar:has(.mobileBoardTools) {
+    padding-block: 0;
+  }
+  .playerBar b {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .playerBar .stone,
+  .playerBar small,
+  .playerBar .dot {
+    flex-shrink: 0;
+  }
+  .mobileBoardTools {
+    display: flex;
+    margin-left: auto;
+    flex: none;
+  }
+  .mobileBoardTools button {
+    width: 46px;
+    min-height: 44px;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  .mobileBoardTools svg {
+    width: 24px;
+    height: 24px;
+  }
+  .mobileBoardActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mobileBoardActions button {
+    min-height: 50px;
+    padding: 6px;
+    font-size: 13px;
+  }
+  .mobileBoardActions svg {
+    color: var(--accent);
+    width: 20px;
+    height: 20px;
   }
   .welcome main {
     grid-template-columns: 48% 52%;

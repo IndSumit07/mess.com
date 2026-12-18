@@ -15,6 +15,8 @@ import {
   Pause,
   FlipVertical2,
   Maximize,
+  Minimize,
+  Ellipsis,
   Volume2,
   VolumeX,
   Undo2,
@@ -397,7 +399,51 @@ function Workspace({ game, initial, profileId }) {
       tabTo("Review");
     }, "Game queued");
   }
-  const player = (color) => {
+  const controls = [
+    { title: "First move", Icon: ChevronsLeft, action: () => go(0) },
+    {
+      title: "Previous move",
+      Icon: ChevronLeft,
+      step: true,
+      action: () => go(ply - 1),
+    },
+    {
+      title: "Playback",
+      label: auto ? "Pause" : "Play",
+      Icon: auto ? Pause : Play,
+      action: () => {
+        if (ply === line.length) jump(0);
+        playback(!auto);
+      },
+    },
+    {
+      title: "Next move",
+      Icon: ChevronRight,
+      step: true,
+      action: () => go(ply + 1),
+    },
+    { title: "Last move", Icon: ChevronsRight, action: () => go(line.length) },
+    { title: "Flip board", Icon: FlipVertical2, action: () => rotate(!flip) },
+    {
+      title: "Toggle sounds",
+      label: prefs.sounds ? "Mute" : "Unmute",
+      Icon: prefs.sounds ? Volume2 : VolumeX,
+      action: () => prefs.change({ sounds: !prefs.sounds }),
+    },
+    {
+      title: "Fullscreen board",
+      label: full ? "Exit fullscreen" : "Fullscreen",
+      Icon: full ? Minimize : Maximize,
+      action: () => expand(!full),
+    },
+    {
+      title: "Board tools",
+      Icon: Settings2,
+      opensTools: true,
+      action: () => open("tools"),
+    },
+  ];
+  const player = (color, bottom = false) => {
     const c = color[0],
       p = game?.[color + "Player"],
       taken = moves
@@ -416,6 +462,27 @@ function Workspace({ game, initial, profileId }) {
         <small>{p?.rating}</small>
         <span className="taken">{taken}</span>
         {fen.split(" ")[1] === c && <i className="dot ready ml-auto" />}
+        {bottom && (
+          <div className="mobileBoardTools">
+            {auto && (
+              <button
+                title="Pause playback"
+                aria-label="Pause playback"
+                onClick={() => playback(false)}
+              >
+                <Pause />
+              </button>
+            )}
+            <button
+              title="Board tools"
+              aria-label="Board tools"
+              aria-haspopup="dialog"
+              onClick={() => open("tools")}
+            >
+              <Ellipsis />
+            </button>
+          </div>
+        )}
       </div>
     );
   };
@@ -668,44 +735,23 @@ function Workspace({ game, initial, profileId }) {
             arrows={arrows}
           />
         </div>
-        {player(flip ? "black" : "white")}
-        <div className="controls row between">
-          <button title="First move" onClick={() => go(0)}>
-            <ChevronsLeft />
-          </button>
-          <button title="Previous move" onClick={() => go(ply - 1)}>
-            <ChevronLeft />
-          </button>
-          <button
-            title="Playback"
-            onClick={() => {
-              if (ply === line.length) jump(0);
-              playback(!auto);
-            }}
-          >
-            {auto ? <Pause /> : <Play />}
-          </button>
-          <button title="Next move" onClick={() => go(ply + 1)}>
-            <ChevronRight />
-          </button>
-          <button title="Last move" onClick={() => go(line.length)}>
-            <ChevronsRight />
-          </button>
-          <button title="Flip board" onClick={() => rotate(!flip)}>
-            <FlipVertical2 />
-          </button>
-          <button
-            title="Toggle sounds"
-            onClick={() => prefs.change({ sounds: !prefs.sounds })}
-          >
-            {prefs.sounds ? <Volume2 /> : <VolumeX />}
-          </button>
-          <button title="Fullscreen board" onClick={() => expand(!full)}>
-            <Maximize />
-          </button>
-          <button title="Board tools" onClick={() => open("tools")}>
-            <Settings2 />
-          </button>
+        {player(flip ? "black" : "white", true)}
+        <div
+          className="controls row between"
+          role="group"
+          aria-label="Move navigation"
+        >
+          {controls.map(({ title, Icon, step, action }) => (
+            <button
+              key={title}
+              title={title}
+              aria-label={title}
+              className={step ? "moveStep" : "secondaryControl"}
+              onClick={action}
+            >
+              <Icon />
+            </button>
+          ))}
         </div>
         {branch >= 0 && (
           <div className="row center wrap">
@@ -925,6 +971,23 @@ function Workspace({ game, initial, profileId }) {
       </section>
       {modal === "tools" && (
         <Modal title="Board tools" close={() => open("")}>
+          <div className="mobileBoardActions">
+            {controls
+              .filter((c) => !c.step && !c.opensTools)
+              .map(({ title, label, Icon, action }) => (
+                <button
+                  key={title}
+                  title={title}
+                  onClick={() => {
+                    open("");
+                    action();
+                  }}
+                >
+                  <Icon />
+                  {label || title}
+                </button>
+              ))}
+          </div>
           {info}
           {tools}
         </Modal>

@@ -58,6 +58,7 @@ try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
+    hasTouch: true,
   });
   await page.route("**/*", (route) =>
     route
@@ -337,6 +338,60 @@ try {
     "Brilliant detection, replay, counts and bookmark isolation passed",
   );
 
+  const mobileButton = (name) =>
+    page.getByRole("button", { name, exact: true });
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const nav = page.locator("nav.bottom");
+    assert.equal((await nav.innerText()).trim(), "");
+    assert.ok(
+      await nav.getByRole("link", { name: "Analysis Board" }).isVisible(),
+    );
+    assert.equal(await page.locator(".controls button:visible").count(), 2);
+    for (const name of ["Previous move", "Next move"]) {
+      const bounds = await mobileButton(name).boundingBox();
+      assert.ok(
+        bounds.height >= 56 && bounds.width >= 125,
+        JSON.stringify(bounds),
+      );
+    }
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    if (width === 390 && process.env.MOBILE_PREVIEW)
+      await page.screenshot({ path: process.env.MOBILE_PREVIEW });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mobileButton("Previous move").tap();
+  await page
+    .locator('.boardRow [data-square="d3"] [data-piece="wB"]')
+    .waitFor({ timeout: 3000 });
+  await mobileButton("Next move").tap();
+  await page
+    .locator('.boardRow [data-square="g6"] [data-piece="wB"]')
+    .waitFor({ timeout: 3000 });
+  await mobileButton("Board tools").tap();
+  const sheet = page.locator("dialog .mobileBoardActions");
+  assert.equal(await sheet.locator("button").count(), 6);
+  if (process.env.MOBILE_PREVIEW)
+    await page.screenshot({
+      path: process.env.MOBILE_PREVIEW.replace(".png", "-tools.png"),
+    });
+  await sheet.getByTitle("Fullscreen board").tap();
+  await page.locator(".analysisGrid.fullscreen").waitFor({ timeout: 3000 });
+  await mobileButton("Board tools").tap();
+  await sheet.getByTitle("Fullscreen board").tap();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await page.locator(".controls button:visible").count(), 9);
+  console.log(
+    "Mobile icon navigation, large touch targets, board menu, fullscreen and desktop controls passed",
+  );
   if (!browserOnly) {
     const requests = [];
     page.on("request", (req) => {

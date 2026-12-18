@@ -155,6 +155,7 @@ function Shell({ user }) {
       to={p}
       end={p === "/"}
       title={t}
+      aria-label={t}
       onClick={() => setMenu(false)}
     >
       <Icon />
@@ -287,12 +288,16 @@ function Shell({ user }) {
           </Suspense>
         </motion.main>
       </div>
-      <nav className="bottom">
+      <nav className="bottom" aria-label="Main navigation">
         {links.slice(0, 3)}
         {links[4]}
-        <button onClick={() => setMenu(true)}>
+        <button
+          onClick={() => setMenu(true)}
+          aria-label="More"
+          title="More"
+          aria-expanded={menu}
+        >
           <Menu />
-          More
         </button>
       </nav>
       {account && (
