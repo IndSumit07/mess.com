@@ -1,0 +1,24 @@
+{
+  "name": "mess.com",
+  "private": true,
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "engine:19": "node engine19/build.mjs",
+    "dev": "concurrently -k -n api,web \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm start -w server",
+    "test": "npm test -w server",
+    "db": "docker compose up -d mongo",
+    "smoke": "npm run smoke -w server",
+    "test:browser": "npm run build && npm run test:browser -w server",
+    "format": "prettier --write client/src server/src server/tests client/vite.config.js client/package.json server/package.json package.json"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "prettier": "^3.6.2",
+    "playwright-core": "^1.55.0"
+  }
+}

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+*.log
+*.local
+.playwright/
+screens/
+engine19/.build/
+.vercel/
+*.tar
+*.pem
+
+.env.*
+!.env.example
+*.zip
+*.key
