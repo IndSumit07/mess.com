@@ -11,8 +11,8 @@
       "destination": "https://mess-chess-api-07.onrender.com/api/:path*"
     },
     {
-      "source": "/socket.io/:path*",
-      "destination": "https://mess-chess-api-07.onrender.com/socket.io/:path*"
+      "source": "/socket.io/",
+      "destination": "https://mess-chess-api-07.onrender.com/socket.io/"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
